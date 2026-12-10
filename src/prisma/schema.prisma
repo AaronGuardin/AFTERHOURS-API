@@ -1,0 +1,111 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  CUSTOMER
+  PRODUCER
+  MODERATOR
+  ADMIN
+}
+
+enum LicenseType {
+  BASIC
+  PREMIUM
+  EXCLUSIVE
+}
+
+model User {
+  id                 String    @id @default(cuid(2))
+  username           String
+  usernameNormalized String    @unique
+  email              String    @unique
+  passwordHash       String
+  role               UserRole  @default(CUSTOMER)
+  sessions           Session[]
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @default(now()) @updatedAt
+}
+
+model Session {
+  id            String         @id @default(cuid(2))
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent     String?
+  ipAddress     String?
+  expiresAt     DateTime
+  idleExpiresAt DateTime
+  revokedAt     DateTime?
+  refreshTokens RefreshToken[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @default(now()) @updatedAt
+
+  @@index([userId, expiresAt])
+  @@index([userId, revokedAt])
+  @@index([idleExpiresAt])
+}
+
+model RefreshToken {
+  id                String        @id @default(cuid(2))
+  sessionId         String
+  session           Session       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  tokenHash         String        @unique
+  expiresAt         DateTime
+  consumedAt        DateTime?
+  revokedAt         DateTime?
+  replacedByTokenId String?       @unique
+  replacedByToken   RefreshToken? @relation("RefreshTokenRotation", fields: [replacedByTokenId], references: [id], onDelete: SetNull)
+  replacesToken     RefreshToken? @relation("RefreshTokenRotation")
+  createdAt         DateTime      @default(now())
+
+  @@index([sessionId])
+  @@index([expiresAt])
+}
+
+model Producer {
+  id        String   @id @default(cuid(2))
+  name      String   @unique
+  beats     Beat[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model Beat {
+  id              String        @id @default(cuid(2))
+  title           String
+  genre           String
+  mood            String
+  bpm             Int
+  musicalKey      String
+  durationSeconds Int
+  price           Int
+  artworkUrl      String?
+  previewUrl      String?
+  plays           Int           @default(0)
+  published       Boolean       @default(false)
+  producerId      String
+  producer        Producer      @relation(fields: [producerId], references: [id], onDelete: Cascade)
+  licenses        BeatLicense[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @default(now()) @updatedAt
+
+  @@index([published, createdAt])
+  @@index([published, genre, mood])
+  @@index([producerId, published])
+  @@index([bpm, price])
+}
+
+model BeatLicense {
+  id        String      @id @default(cuid(2))
+  type      LicenseType
+  beatId    String
+  beat      Beat        @relation(fields: [beatId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+
+  @@unique([beatId, type])
+}
